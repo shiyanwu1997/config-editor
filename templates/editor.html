@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Config Editor</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/theme/material-darker.min.css">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; background: #1e1e2e; color: #cdd6f4; }
+
+  /* Header */
+  #header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 16px; background: #181825; border-bottom: 1px solid #313244;
+    min-height: 48px; flex-shrink: 0; flex-wrap: wrap; gap: 8px;
+  }
+  #header .left { display: flex; align-items: center; gap: 12px; }
+  #header .file-path { color: #89b4fa; font-size: 13px; font-family: 'SF Mono', monospace; }
+  #header .file-path span { color: #a6adc8; }
+  #header .right { display: flex; align-items: center; gap: 10px; }
+  #header .user-info { color: #a6adc8; font-size: 13px; }
+
+  button {
+    padding: 6px 14px; border: none; border-radius: 5px; font-size: 13px;
+    cursor: pointer; transition: background 0.15s;
+  }
+  .btn-save { background: #a6e3a1; color: #1e1e2e; font-weight: 600; }
+  .btn-save:hover { background: #94d89f; }
+  .btn-save:disabled { background: #585b70; color: #6c7086; cursor: not-allowed; }
+  .btn-logout { background: #45475a; color: #cdd6f4; }
+  .btn-logout:hover { background: #585b70; }
+  .btn-refresh { background: #45475a; color: #cdd6f4; }
+  .btn-refresh:hover { background: #585b70; }
+  .btn-search { background: #89b4fa; color: #1e1e2e; font-weight: 600; }
+  .btn-search:hover { background: #74a8e8; }
+  .btn-replace { background: #fab387; color: #1e1e2e; font-weight: 600; }
+  .btn-replace:hover { background: #e89f6e; }
+  .btn-replace:disabled { background: #585b70; color: #6c7086; cursor: not-allowed; }
+  .btn-clear { background: #45475a; color: #f38ba8; }
+
+  /* Search bar */
+  #search-group { display: flex; align-items: center; gap: 6px; }
+  #search-group input {
+    padding: 5px 10px; border: 1px solid #45475a; border-radius: 4px;
+    background: #313244; color: #cdd6f4; font-size: 13px; outline: none;
+    width: 200px;
+  }
+  #search-group input:focus { border-color: #89b4fa; }
+  #replace-input { display: none; }
+
+  /* Status */
+  #save-status { font-size: 12px; padding: 4px 8px; border-radius: 4px; display: none; }
+  #save-status.success { background: #1a4020; color: #a6e3a1; display: inline; }
+  #save-status.error { background: #402020; color: #f38ba8; display: inline; }
+
+  /* Search results panel */
+  #search-panel {
+    display: none; background: #11111b; border-bottom: 1px solid #313244;
+    max-height: 35%; overflow-y: auto; flex-shrink: 0;
+  }
+  #search-panel.open { display: block; }
+  #search-panel .panel-header {
+    padding: 8px 16px; background: #181825; border-bottom: 1px solid #313244;
+    display: flex; justify-content: space-between; align-items: center;
+    position: sticky; top: 0; z-index: 1;
+  }
+  #search-panel .panel-header .summary { font-size: 13px; color: #a6adc8; }
+  #search-panel .panel-header .summary b { color: #89b4fa; }
+  .result-file {
+    border-bottom: 1px solid #252536;
+  }
+  .result-file .file-header {
+    padding: 6px 16px; cursor: pointer; font-size: 13px; color: #89b4fa;
+    display: flex; justify-content: space-between; align-items: center;
+    transition: background 0.1s;
+  }
+  .result-file .file-header:hover { background: #252536; }
+  .result-file .file-header .match-count { font-size: 11px; color: #6c7086; }
+  .result-match {
+    padding: 2px 16px 2px 40px; font-size: 12px; color: #a6adc8;
+    font-family: 'SF Mono', 'Fira Code', monospace; white-space: pre;
+    overflow-x: auto; cursor: pointer; transition: background 0.1s;
+  }
+  .result-match:hover { background: #252536; }
+  .result-match .line-num { color: #585b70; margin-right: 12px; user-select: none; }
+  .result-match .highlight { color: #fab387; }
+
+  /* Main layout */
+  #main { display: flex; flex: 1; overflow: hidden; }
+
+  /* Sidebar */
+  #sidebar {
+    width: 280px; min-width: 200px; background: #181825;
+    border-right: 1px solid #313244; overflow-y: auto;
+    display: flex; flex-direction: column; flex-shrink: 0;
+  }
+  #sidebar .sidebar-header {
+    padding: 12px 14px; font-size: 12px; color: #6c7086;
+    text-transform: uppercase; letter-spacing: 1px; border-bottom: 1px solid #313244;
+  }
+  #tree { padding: 8px 0; flex: 1; overflow-y: auto; }
+  .tree-row {
+    display: flex; align-items: center; padding: 3px 12px 3px 0; cursor: pointer;
+    font-size: 13px; white-space: nowrap; user-select: none;
+    min-height: 26px;
+  }
+  .tree-row:hover { background: #252536; }
+  .tree-row.active { background: #313244; }
+  .tree-row.active .tree-icon { color: #89b4fa; }
+  .tree-lines {
+    color: #45475a; white-space: pre; font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+    font-size: 12px; flex-shrink: 0; line-height: 1;
+  }
+  .tree-icon { width: 16px; margin-right: 4px; font-size: 12px; flex-shrink: 0; text-align: center; }
+  .tree-row.dir { color: #89b4fa; font-weight: 500; }
+  .tree-row.dir.empty { color: #585b70; font-weight: 400; }
+  .tree-row.file { color: #a6adc8; }
+  .tree-children { display: none; }
+  .tree-children.open { display: block; }
+
+  /* Editor area */
+  #editor-area {
+    flex: 1; display: flex; flex-direction: column; overflow: hidden;
+  }
+  #editor-empty {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    color: #585b70; font-size: 15px;
+  }
+  #editor-wrapper { flex: 1; overflow: hidden; display: none; }
+  #editor-wrapper.active { display: flex; }
+  .CodeMirror {
+    height: 100% !important; font-size: 14px; font-family: 'SF Mono', 'Fira Code', monospace;
+  }
+
+  /* Context menu */
+  #ctx-menu {
+    display: none; position: fixed; z-index: 999;
+    background: #1e1e2e; border: 1px solid #45475a; border-radius: 6px;
+    padding: 4px 0; min-width: 150px; box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  }
+  #ctx-menu .ctx-item {
+    padding: 8px 16px; cursor: pointer; font-size: 13px; color: #cdd6f4;
+    transition: background 0.1s;
+  }
+  #ctx-menu .ctx-item:hover { background: #313244; }
+  #ctx-menu .ctx-item.danger { color: #f38ba8; }
+  #ctx-menu .ctx-divider { height: 1px; background: #313244; margin: 4px 8px; }
+</style>
+</head>
+<body>
+
+<div id="header">
+  <div class="left">
+    <span style="color:#e94560;font-weight:700;font-size:15px;">Config Editor</span>
+    <span class="file-path" id="current-file"><span>No file selected</span></span>
+  </div>
+  <div id="search-group">
+    <input type="text" id="search-input" placeholder="Search all files..."
+           onkeydown="if(event.key==='Enter')doSearch()">
+    <button class="btn-search" onclick="doSearch()">Search</button>
+    <input type="text" id="replace-input" placeholder="Replace with..."
+           onkeydown="if(event.key==='Enter')doReplace()">
+    <button class="btn-replace" id="btn-replace-all" onclick="doReplace()" disabled>Replace All</button>
+    <button class="btn-clear" id="btn-clear-search" onclick="clearSearch()" style="display:none">✕</button>
+  </div>
+  <div class="right">
+    <span id="save-status"></span>
+    <button class="btn-refresh" onclick="refreshTree()" title="Refresh file tree">Refresh</button>
+    <button class="btn-save" id="btn-save" onclick="saveFile()" disabled>Save</button>
+    <span class="user-info">{{.Username}}</span>
+    <button class="btn-logout" onclick="location.href='/logout'">Logout</button>
+  </div>
+</div>
+
+<div id="search-panel">
+  <div class="panel-header">
+    <span class="summary" id="search-summary"></span>
+    <button class="btn-clear" onclick="clearSearch()">Close</button>
+  </div>
+  <div id="search-results"></div>
+</div>
+
+<div id="ctx-menu">
+  <div class="ctx-item" onclick="ctxCopy()">Copy</div>
+  <div class="ctx-item" onclick="ctxPaste()">Paste</div>
+  <div class="ctx-divider"></div>
+  <div class="ctx-item danger" onclick="ctxDelete()">Delete</div>
+</div>
+
+<div id="main">
+  <div id="sidebar">
+    <div class="sidebar-header">Projects</div>
+    <div id="tree">{{.TreeHTML}}</div>
+  </div>
+  <div id="editor-area">
+    <div id="editor-empty">← Select a file from the project tree</div>
+    <div id="editor-wrapper"><textarea id="editor"></textarea></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/mode/yaml/yaml.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/mode/javascript/javascript.min.js"></script>
+
+<script>
+let currentPath = '';
+let originalContent = '';
+let searchResults = null;
+
+let editor = CodeMirror.fromTextArea(document.getElementById('editor'), {
+  mode: 'yaml',
+  theme: 'material-darker',
+  lineNumbers: true,
+  indentUnit: 2,
+  tabSize: 2,
+  indentWithTabs: false,
+  lineWrapping: false,
+  extraKeys: {'Ctrl-S': saveFile, 'Cmd-S': saveFile}
+});
+
+editor.on('change', function() {
+  let changed = editor.getValue() !== originalContent;
+  document.getElementById('btn-save').disabled = !changed;
+});
+
+// Toggle directory expand/collapse
+function toggleDir(el) {
+  let children = el.nextElementSibling;
+  if (children && children.classList.contains('tree-children')) {
+    children.classList.toggle('open');
+    el.querySelector('.tree-icon').textContent = children.classList.contains('open') ? '▾' : '▸';
+  }
+}
+
+// Load file into editor
+function loadFile(el, path) {
+  document.querySelectorAll('.tree-row.active').forEach(i => i.classList.remove('active'));
+  el.classList.add('active');
+  currentPath = path;
+
+  let fn = path.split('/').pop();
+  let ext = fn.includes('.') ? fn.split('.').pop() : '';
+  let modeMap = {yaml:'yaml', yml:'yaml', json:'javascript', conf:'yaml', cfg:'yaml'};
+  editor.setOption('mode', modeMap[ext] || 'yaml');
+
+  document.getElementById('current-file').innerHTML = '<span>Editing:</span> ' + path;
+  document.getElementById('editor-empty').style.display = 'none';
+  document.getElementById('editor-wrapper').classList.add('active');
+
+  fetch('/api/file?path=' + encodeURIComponent(path))
+    .then(r => { if (!r.ok) return r.text().then(t => { throw new Error(t) }); return r.json(); })
+    .then(data => {
+      originalContent = data.content;
+      editor.setValue(data.content);
+      editor.refresh();
+      document.getElementById('btn-save').disabled = true;
+      document.getElementById('save-status').style.display = 'none';
+    })
+    .catch(err => {
+      alert('Failed to load file: ' + err.message);
+    });
+}
+
+// Save file
+function saveFile() {
+  if (!currentPath) return;
+  let content = editor.getValue();
+
+  document.getElementById('btn-save').disabled = true;
+  document.getElementById('save-status').style.display = 'none';
+
+  fetch('/api/file?path=' + encodeURIComponent(currentPath), {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({content: content})
+  })
+  .then(r => { if (!r.ok) return r.text().then(t => { throw new Error(t) }); return r.json(); })
+  .then(data => {
+    originalContent = content;
+    let st = document.getElementById('save-status');
+    st.textContent = '✓ Saved';
+    st.className = 'success';
+    setTimeout(() => { st.style.display = 'none'; }, 3000);
+  })
+  .catch(err => {
+    let st = document.getElementById('save-status');
+    st.textContent = '✗ ' + err.message;
+    st.className = 'error';
+    document.getElementById('btn-save').disabled = false;
+  });
+}
+
+// Refresh tree
+function refreshTree() {
+  fetch('/api/tree')
+    .then(r => r.text())
+    .then(html => {
+      document.getElementById('tree').innerHTML = html;
+    });
+}
+
+// ---- Search & Replace ----
+
+function doSearch() {
+  let query = document.getElementById('search-input').value.trim();
+  if (!query) return;
+
+  fetch('/api/search', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({query: query})
+  })
+  .then(r => { if (!r.ok) return r.text().then(t => { throw new Error(t) }); return r.json(); })
+  .then(data => {
+    searchResults = data;
+    renderSearchResults(data);
+  })
+  .catch(err => {
+    alert('Search failed: ' + err.message);
+  });
+}
+
+function renderSearchResults(data) {
+  let panel = document.getElementById('search-panel');
+  let summary = document.getElementById('search-summary');
+  let resultsDiv = document.getElementById('search-results');
+  let replaceInput = document.getElementById('replace-input');
+  let replaceBtn = document.getElementById('btn-replace-all');
+  let clearBtn = document.getElementById('btn-clear-search');
+
+  let totalMatches = 0;
+  data.results.forEach(r => { totalMatches += r.matches.length; });
+
+  if (data.results.length === 0) {
+    summary.innerHTML = 'No results for <b>' + escHtml(data.query) + '</b>';
+    resultsDiv.innerHTML = '';
+    replaceInput.style.display = 'none';
+    replaceBtn.style.display = 'none';
+  } else {
+    summary.innerHTML = 'Found <b>' + totalMatches + '</b> matches in <b>' + data.results.length + '</b> files for "<b>' + escHtml(data.query) + '</b>"';
+    replaceInput.style.display = 'inline-block';
+    replaceBtn.style.display = 'inline-block';
+    replaceBtn.disabled = true;
+
+    let html = '';
+    data.results.forEach(file => {
+      html += '<div class="result-file">';
+      html += '<div class="file-header" onclick="openSearchFile(\'' + escAttr(file.path) + '\')">';
+      html += '<span>📄 ' + escHtml(file.path) + '</span>';
+      html += '<span class="match-count">' + file.matches.length + ' matches</span>';
+      html += '</div>';
+      file.matches.forEach(m => {
+        html += '<div class="result-match" onclick="openMatch(\'' + escAttr(file.path) + '\',' + m.line + ')">';
+        html += '<span class="line-num">L' + m.line + '</span>';
+        html += '<span class="highlight">' + escHtml(m.content.trim()) + '</span>';
+        html += '</div>';
+      });
+      html += '</div>';
+    });
+    resultsDiv.innerHTML = html;
+  }
+
+  panel.classList.add('open');
+  clearBtn.style.display = 'inline-block';
+}
+
+function openSearchFile(path) {
+  // Navigate to the file in the tree by expanding parent dirs
+  fetch('/api/file?path=' + encodeURIComponent(path))
+    .then(r => { if (!r.ok) return r.text().then(t => { throw new Error(t) }); return r.json(); })
+    .then(data => {
+      let parts = path.split('/');
+      let tree = document.getElementById('tree');
+      let current = tree;
+      // Expand parent directories
+      for (let i = 0; i < parts.length - 1; i++) {
+        let partial = parts.slice(0, i + 1).join('/');
+        let dirs = current.querySelectorAll(':scope > .tree-row.dir');
+        for (let d of dirs) {
+          if (d.getAttribute('data-path') === partial) {
+            let children = d.nextElementSibling;
+            if (children && children.classList.contains('tree-children')) {
+              children.classList.add('open');
+              d.querySelector('.tree-icon').textContent = '▾';
+              current = children;
+            }
+            break;
+          }
+        }
+      }
+      // Find and load the file
+      let files = current.querySelectorAll(':scope > .tree-row.file');
+      for (let f of files) {
+        if (f.getAttribute('data-path') === path) {
+          loadFile(f, path);
+          break;
+        }
+      }
+    });
+}
+
+function openMatch(path, line) {
+  openSearchFile(path);
+  // Scroll to line after a short delay for content to load
+  setTimeout(function() {
+    editor.setCursor(line - 1, 0);
+    editor.scrollIntoView({line: line - 1, ch: 0}, 100);
+    // Highlight the line briefly
+    editor.addLineClass(line - 1, 'background', 'search-highlight');
+    setTimeout(function() {
+      editor.removeLineClass(line - 1, 'background', 'search-highlight');
+    }, 2000);
+  }, 300);
+}
+
+function doReplace() {
+  if (!searchResults || searchResults.results.length === 0) return;
+  let query = document.getElementById('search-input').value.trim();
+  let replace = document.getElementById('replace-input').value.trim();
+  if (!query) return;
+
+  if (!confirm('Replace ALL occurrences of "' + query + '" with "' + replace + '" across ' + searchResults.results.length + ' files?\n\nThis cannot be undone.')) {
+    return;
+  }
+
+  fetch('/api/replace', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({query: query, replace: replace})
+  })
+  .then(r => { if (!r.ok) return r.text().then(t => { throw new Error(t) }); return r.json(); })
+  .then(data => {
+    alert('Replaced in ' + data.filesChanged + ' files.');
+
+    // Refresh current file if it was affected
+    if (currentPath) {
+      fetch('/api/file?path=' + encodeURIComponent(currentPath))
+        .then(r => r.json())
+        .then(data => {
+          originalContent = data.content;
+          editor.setValue(data.content);
+          editor.refresh();
+          document.getElementById('btn-save').disabled = true;
+        });
+    }
+
+    // Re-run search to show updated results
+    doSearch();
+  })
+  .catch(err => {
+    alert('Replace failed: ' + err.message);
+  });
+}
+
+// Enable replace button when input has text
+document.getElementById('replace-input').addEventListener('input', function() {
+  document.getElementById('btn-replace-all').disabled = !this.value.trim();
+});
+
+function clearSearch() {
+  document.getElementById('search-panel').classList.remove('open');
+  document.getElementById('search-results').innerHTML = '';
+  document.getElementById('search-summary').innerHTML = '';
+  document.getElementById('replace-input').style.display = 'none';
+  document.getElementById('btn-replace-all').style.display = 'none';
+  document.getElementById('btn-clear-search').style.display = 'none';
+  document.getElementById('search-input').value = '';
+  document.getElementById('replace-input').value = '';
+  searchResults = null;
+}
+
+function escHtml(s) {
+  let d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function escAttr(s) {
+  return s.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&#39;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// Keyboard shortcut
+document.addEventListener('keydown', function(e) {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'f' && e.target.tagName !== 'INPUT') {
+    e.preventDefault();
+    document.getElementById('search-input').focus();
+  }
+});
+
+// Resize editor when wrapper becomes visible
+let resizeObserver = new ResizeObserver(() => { editor.refresh(); });
+resizeObserver.observe(document.getElementById('editor-wrapper'));
+
+// Add CSS for search highlight
+let style = document.createElement('style');
+style.textContent = '.search-highlight { background: rgba(250,179,135,0.3) !important; }';
+document.head.appendChild(style);
+
+// ---- Right-click context menu ----
+let ctxTarget = null;     // the tree-row element clicked
+let ctxPath = '';         // file/dir path
+let ctxIsDir = false;
+let clipboardPath = '';
+
+let ctxMenu = document.getElementById('ctx-menu');
+
+document.addEventListener('contextmenu', function(e) {
+  let row = e.target.closest('.tree-row');
+  if (!row) { hideCtx(); return; }
+  e.preventDefault();
+
+  ctxPath = row.getAttribute('data-path') || '';
+  if (!ctxPath) { hideCtx(); return; }
+  ctxIsDir = row.classList.contains('dir');
+  ctxTarget = row;
+
+  // items: [0]=Copy, [1]=Paste, [2]=Delete; divider: .ctx-divider
+  let items = ctxMenu.querySelectorAll('.ctx-item');
+  let divider = ctxMenu.querySelector('.ctx-divider');
+
+  if (ctxIsDir) {
+    // Directory: show Paste if clipboard has something
+    items[0].style.display = 'none';
+    items[1].style.display = clipboardPath ? '' : 'none';
+    items[2].style.display = 'none';
+    divider.style.display = clipboardPath ? '' : 'none';
+  } else {
+    // File: show Copy + Delete
+    items[0].style.display = '';
+    items[1].style.display = 'none';
+    items[2].style.display = '';
+    divider.style.display = '';
+  }
+
+  ctxMenu.style.display = 'block';
+  ctxMenu.style.left = e.pageX + 'px';
+  ctxMenu.style.top = e.pageY + 'px';
+});
+
+document.addEventListener('click', function(e) {
+  if (!ctxMenu.contains(e.target)) hideCtx();
+});
+
+function hideCtx() {
+  ctxMenu.style.display = 'none';
+  ctxTarget = null;
+}
+
+function ctxCopy() {
+  if (!ctxPath || ctxIsDir) return;
+  clipboardPath = ctxPath;
+  hideCtx();
+  showStatus('📋 Copied: ' + ctxPath);
+}
+
+function ctxPaste() {
+  if (!clipboardPath || !ctxIsDir) return;
+  let fn = clipboardPath.split('/').pop();
+  let dest = ctxPath + '/' + fn;
+  dest = prompt('Paste as:', dest);
+  if (!dest) return;
+  hideCtx();
+
+  fetch('/api/copy', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({source: clipboardPath, dest: dest})
+  })
+  .then(r => { if (!r.ok) return r.text().then(t => { throw new Error(t) }); return r.json(); })
+  .then(() => {
+    showStatus('✓ Pasted: ' + dest);
+    refreshTree();
+  })
+  .catch(err => alert('Paste failed: ' + err.message));
+}
+
+function ctxDelete() {
+  if (!ctxPath || ctxIsDir) return;
+  let fn = ctxPath.split('/').pop();
+  if (!confirm('Delete ' + fn + '?\n\nThis cannot be undone.')) { hideCtx(); return; }
+  hideCtx();
+
+  fetch('/api/file?path=' + encodeURIComponent(ctxPath), { method: 'DELETE' })
+    .then(r => { if (!r.ok) return r.text().then(t => { throw new Error(t) }); return r.json(); })
+    .then(() => {
+      showStatus('🗑 Deleted: ' + ctxPath);
+      if (ctxPath === currentPath) {
+        currentPath = '';
+        originalContent = '';
+        editor.setValue('');
+        document.getElementById('editor-wrapper').classList.remove('active');
+        document.getElementById('editor-empty').style.display = 'flex';
+        document.getElementById('current-file').innerHTML = '<span>No file selected</span>';
+        document.getElementById('btn-save').disabled = true;
+      }
+      refreshTree();
+    })
+    .catch(err => alert('Delete failed: ' + err.message));
+}
+
+function showStatus(msg) {
+  let st = document.getElementById('save-status');
+  st.textContent = msg;
+  st.className = 'success';
+  st.style.display = 'inline';
+  setTimeout(() => { st.style.display = 'none'; }, 3000);
+}
+
+console.log('Config Editor ready. Right-click files in tree, Ctrl+F search, Ctrl+S save.');
+</script>
+
+</body>
+</html>

@@ -1,0 +1,26 @@
+[Unit]
+Description=Config Editor - Web-based configuration file editor
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/config-editor
+ExecStart=/opt/config-editor/config-editor \
+  -port 8080 \
+  -host 0.0.0.0 \
+  -root /opt/config/afx/ts
+Environment=CONFIG_EDITOR_USER=admin
+Environment=CONFIG_EDITOR_PASS=ChangeMe123!
+Restart=always
+RestartSec=5
+
+# Security hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/config/afx/ts
+
+[Install]
+WantedBy=multi-user.target

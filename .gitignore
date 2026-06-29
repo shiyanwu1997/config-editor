@@ -1,0 +1,4 @@
+config-editor
+config-editor-linux-amd64
+*.exe
+.DS_Store
