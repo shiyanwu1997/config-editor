@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-is-admin="{{.IsAdmin}}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark light">
+<title>配置治理中心</title>
+<link rel="stylesheet" href="/static/vendor/codemirror/codemirror.css">
+<link rel="stylesheet" href="/static/vendor/codemirror/material-darker.css">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="topbar-left">
+    <button class="icon-btn mobile-only" id="btn-sidebar" title="展开资源管理器" aria-label="展开资源管理器">☰</button>
+    <div class="brand-block"><span class="brand-mark">CE</span><span class="brand">配置治理中心</span></div>
+    <nav id="tabbar" aria-label="已打开的配置文件"></nav>
+  </div>
+  <div class="topbar-right">
+    <div id="search-group">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input type="text" id="search-input" placeholder="全局搜索" autocomplete="off">
+      <label class="opt" title="正则表达式"><input type="checkbox" id="search-regex">.*</label>
+      <label class="opt" title="区分大小写"><input type="checkbox" id="search-case">Aa</label>
+      <input type="text" id="search-glob" placeholder="*.yaml" class="glob-input" autocomplete="off" title="文件过滤">
+      <button class="icon-btn" id="btn-search" title="搜索" aria-label="搜索">↵</button>
+    </div>
+    <div class="toolbar-group" aria-label="编辑操作">
+      <button class="icon-btn" id="btn-undo" disabled title="撤销">↶</button>
+      <button class="icon-btn" id="btn-redo" disabled title="重做">↷</button>
+      <button class="icon-btn format-icon" id="btn-format" disabled title="格式化 JSON">{ }</button>
+    </div>
+    <div class="toolbar-group" aria-label="文件操作">
+      <button class="icon-btn" id="btn-favorite" disabled title="收藏当前文件">☆</button>
+      <button class="btn-secondary" id="btn-history" disabled>历史版本</button>
+      <button class="btn-secondary admin-control" id="btn-activity" title="查看操作审计">操作审计</button>
+      <button class="btn-preview" id="btn-preview" disabled>查看差异</button>
+      <button class="btn-primary" id="btn-save" disabled>保存</button>
+    </div>
+    <button class="icon-btn" id="btn-theme" title="切换主题" aria-label="切换主题">◐</button>
+    <div class="user-menu"><span class="user-avatar" aria-hidden="true">{{.Username}}</span><span class="user-info" id="user-info">{{.Username}}</span><button class="icon-btn" id="btn-passwd" title="修改密码" aria-label="修改密码">🔑</button><button class="icon-btn" id="btn-logout" title="退出登录" aria-label="退出登录">⇥</button></div>
+  </div>
+</header>
+
+<section id="breadcrumb">
+  <span id="workspace-label">工作区</span><span class="crumb-sep">/</span>
+  <span id="current-file" class="muted">未选择配置文件</span>
+  <span id="file-meta" class="meta muted"></span>
+  <span id="save-status" class="status"></span>
+</section>
+
+<section id="search-panel" hidden>
+  <header class="panel-header">
+    <span id="search-summary" class="summary"></span>
+    <div class="panel-actions">
+      <input type="text" id="replace-input" placeholder="替换为..." autocomplete="off">
+      <button class="btn-secondary" id="btn-replace" disabled>批量替换</button>
+      <button class="icon-btn" id="btn-close-search" title="关闭搜索" aria-label="关闭搜索">×</button>
+    </div>
+  </header>
+  <div id="search-results"></div>
+</section>
+
+<main id="layout">
+  <aside id="sidebar">
+    <div class="sidebar-heading"><span>资源管理器</span><span><button class="icon-btn" id="btn-upload" title="上传文件" aria-label="上传文件">↑</button><button class="icon-btn" id="btn-refresh" title="刷新目录" aria-label="刷新目录">↻</button></span></div>
+    <div class="sidebar-tabs" role="tablist" aria-label="资源视图">
+      <button class="sidebar-tab active" data-view="files" role="tab">文件</button>
+      <button class="sidebar-tab" data-view="favorites" role="tab">收藏 <span id="favorite-count">0</span></button>
+      <button class="sidebar-tab" data-view="recent" role="tab">最近</button>
+    </div>
+    <div class="sidebar-filter"><span aria-hidden="true">⌕</span><input type="text" id="tree-filter" placeholder="筛选文件" autocomplete="off"></div>
+    <div id="tree" class="sidebar-view" role="tree">{{.TreeHTML}}</div>
+    <div id="favorites-list" class="sidebar-view smart-list" hidden></div>
+    <div id="recent-list" class="sidebar-view smart-list" hidden></div>
+    <div class="sidebar-footer"><span id="tree-summary">正在统计...</span><span>受控工作区</span></div>
+  </aside>
+
+  <section id="editor-area">
+    <div id="editor-empty">
+      <div class="workspace-overview">
+        <div class="overview-header"><span class="overview-mark">CE</span><div><h1>配置工作台</h1><p>未选择配置文件</p></div></div>
+        <div class="overview-stats">
+          <div><strong id="stat-files">0</strong><span>配置文件</span></div>
+          <div><strong id="stat-roots">0</strong><span>配置根目录</span></div>
+          <div><strong id="stat-open">0</strong><span>已打开</span></div>
+          <div><strong id="stat-dirty">0</strong><span>待保存</span></div>
+        </div>
+        <div class="overview-section"><div class="section-title">最近访问</div><div id="overview-recent" class="overview-recent"></div></div>
+      </div>
+    </div>
+    <div id="editor-wrapper" hidden><textarea id="editor"></textarea></div>
+    <div id="validate-strip" class="validate-strip" hidden></div>
+    <footer id="editor-statusbar">
+      <span id="syntax-status">就绪</span><span class="status-spacer"></span>
+      <span id="cursor-position">行 1，列 1</span><span id="indent-status">空格: 2</span><span id="encoding-status">UTF-8</span>
+    </footer>
+  </section>
+</main>
+
+<div id="ctx-menu" class="ctx-menu" hidden></div>
+<div id="modal-root" hidden></div>
+<div id="toast-root" aria-live="polite"></div>
+<script src="/static/vendor/codemirror/codemirror.js"></script>
+<script src="/static/vendor/codemirror/yaml.js"></script>
+<script src="/static/vendor/codemirror/javascript.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

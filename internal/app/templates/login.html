@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="no-referrer">
+<title>Config Editor — Sign in</title>
+<link rel="stylesheet" href="/static/login.css">
+</head>
+<body class="login-body">
+<main class="login-card">
+  <h1 class="login-title">Config Editor</h1>
+  <p class="login-subtitle">Configuration Management</p>
+  {{if .Error}}
+  <div class="login-error" role="alert">{{.Error}}</div>
+  {{end}}
+  <form method="POST" action="/login" autocomplete="on" class="login-form">
+    <label class="field">
+      <span class="field-label">Username</span>
+      <input type="text" name="username" required autocomplete="username" autofocus>
+    </label>
+    <label class="field">
+      <span class="field-label">Password</span>
+      <input type="password" name="password" required autocomplete="current-password">
+    </label>
+    <button type="submit" class="btn-primary">Sign in</button>
+  </form>
+</main>
+</body>
+</html>

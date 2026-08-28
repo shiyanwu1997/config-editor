@@ -1,4 +1,10 @@
 config-editor
 config-editor-linux-amd64
+config-editor-darwin-*
 *.exe
 .DS_Store
+
+# Local artifacts
+audit.log
+*.log
+/tmp/

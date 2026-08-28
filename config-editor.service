@@ -1,26 +1,60 @@
 [Unit]
 Description=Config Editor - Web-based configuration file editor
 After=network.target
+After=git.service
 
 [Service]
 Type=simple
-User=root
+# Dedicated least-privilege user. Create with:
+#   sudo useradd --system --home /opt/config-editor --shell /usr/sbin/nologin config-editor
+#   sudo chown -R config-editor:config-editor /opt/config/afx/ts
+User=config-editor
+Group=config-editor
 WorkingDirectory=/opt/config-editor
+
+# Read secrets from a non-versioned file (chmod 600 root:config-editor):
+#   CONFIG_EDITOR_USER=admin
+#   CONFIG_EDITOR_PASS=<long random>
+#   CONFIG_EDITOR_AD_PASS=<random>
+#   CONFIG_EDITOR_TS_PASS=<random>
+EnvironmentFile=/etc/config-editor.env
+
 ExecStart=/opt/config-editor/config-editor \
+  -host 127.0.0.1 \
   -port 8080 \
-  -host 0.0.0.0 \
-  -root /opt/config/afx/ts
-Environment=CONFIG_EDITOR_USER=admin
-Environment=CONFIG_EDITOR_PASS=ChangeMe123!
+  -audit /var/log/config-editor/audit.log
+# Bind to 127.0.0.1 by default — front with nginx/caddy for TLS termination.
+
 Restart=always
 RestartSec=5
 
-# Security hardening
+# Hardening
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes
-ReadWritePaths=/opt/config/afx/ts
+ReadWritePaths=/opt/config/afx/ts /var/log/config-editor
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProtectDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallArchitectures=native
+UMask=0077
+LimitNOFILE=1024
 
 [Install]
 WantedBy=multi-user.target
