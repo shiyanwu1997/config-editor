@@ -8,3 +8,4 @@ config-editor-darwin-*
 audit.log
 *.log
 /tmp/
+docs/.venv/
