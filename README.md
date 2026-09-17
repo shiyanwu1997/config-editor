@@ -24,7 +24,7 @@
 - 会话认证（HttpOnly Cookie）+ CSRF 保护 + 登录限流（IP 限速 + 账号冻结）
 - 密码 bcrypt 哈希存储（`data/users.json`），支持在线修改密码（修改后强制吊销其他会话）
 - 路径安全：防目录穿越 / 符号链接逃逸 / 空字节注入
-- 组权限：`ad` / `ts` 受限用户只能访问本组目录
+- 组权限：`ad` / `ts` 受限用户只能访问本组目录（roots 配法有讲究，见下方「多根目录与组权限的配法」）
 - 操作审计：JSONL 审计日志（管理员可查），按用户/操作/路径过滤
 
 ### 运维
@@ -66,6 +66,22 @@ CONFIG_EDITOR_PASS=yourpass CONFIG_EDITOR_ROOT=/etc/myapp ./config-editor
 | 位置参数 / `CONFIG_EDITOR_ROOT` | — | `/opt/config/afx` | 配置根目录，可多个：`label1=/path label2=/path` |
 
 密码修改后存于 `data/users.json`（bcrypt）；忘记密码时删除该文件并重启即可用环境变量密码重新 seed。
+
+### ⚠️ 多根目录与组权限的配法
+
+`ad` / `ts` 组用户的目录树过滤逻辑（`tree.go` 的 `FilterTree`）是：**只显示根节点下与组同名的子目录**。因此 roots 必须配成**一个父级根目录**，其下用组名命名子目录：
+
+```bash
+# 正确：单根，第一层子目录名 = 组名
+./config-editor gfx=/opt/config/gfx        # 下有 ad/ ts/ 子目录
+
+# 错误：把 ad、ts 各配成独立根 —— ad/ts 用户登录后树为空
+./config-editor ad=/opt/config/gfx/ad ts=/opt/config/gfx/ts
+```
+
+错误配法下两个根的子目录全是程序名（`ets_msg`、`g-api`…），`FilterTree` 按 `child.Name == group` 匹配不到任何节点，`ad` / `ts` 账号登录后什么都看不到（admin 不受影响）。
+
+> 实例：gfx-prod builder 上线时即踩过此坑（2026-09-15 修正，备份 `/root/config-editor.service.bak-20260915`），修正后逐账号验证：ts 只见 ts 子树、ad 只见 ad 子树、admin 全可见。
 
 ## HTTP API 一览
 
